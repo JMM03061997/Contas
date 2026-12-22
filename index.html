@@ -50,7 +50,7 @@ svg{display:block;width:100%;height:auto}svg text{fill:var(--mute);font-size:11p
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.cal button{position:relative;border-radius:12px;padding:5px 0;min-height:46px;background:var(--bg);font-size:13px;line-height:1.2;overflow:hidden}
 .cal button i{position:absolute;inset:0;background:var(--accent)}.cal button b,.cal button span{position:relative;display:block}.cal button span{font-size:10px;font-weight:700}.cal button[aria-pressed="true"]{outline:3px solid var(--accent)}
 .cmp{height:7px;border-radius:99px;margin-top:4px;min-width:2px}
-.abas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.abas button{padding:9px 2px;font-size:13px}.cor i{background:var(--k)!important}
+.abas{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}.abas button{grid-column:span 2}.abas button:nth-child(n+4){grid-column:span 3}.abas button{padding:9px 2px;font-size:13px}.cor i{background:var(--k)!important}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:700;z-index:9;max-width:90%;text-align:center}
 body{margin:0;padding-top:env(safe-area-inset-top,0px)}[hidden]{display:none!important}
 </style></head><body>
@@ -190,8 +190,11 @@ function telaComparar(){const ant=addMes(S.mes+'-01',-1).slice(0,7),all=itens(),
  const nA=nomeMes(S.mes).split(' ')[0],nB=nomeMes(ant).split(' ')[0];
  return `${navMes()}<div class="card"><h2>Total: ${brl(ta)}</h2><small>${dif(ta,tb)} que em ${esc(nB)} (${brl(tb)})${S.mes===mesAtual()?' · o mês atual ainda não acabou':''}</small><div class="chips" style="gap:14px;margin:10px 0"><span><span class="dot" style="background:var(--accent)"></span>${esc(nA)}</span><span><span class="dot" style="background:var(--c0)"></span>${esc(nB)}</span></div>
  ${ks.map(k=>{const x=a[k]||0,y=b[k]||0,c=CATS.gasto[k];return `<div style="margin-bottom:14px"><div class="nav-p"><span>${c[0]} ${c[1]}</span><span class="val">${brl(x)}</span></div><div class="cmp" style="width:${x/max*100}%;background:var(--accent)"></div><div class="cmp" style="width:${y/max*100}%;background:var(--c0)"></div><small>${dif(x,y)} · antes ${brl(y)}</small></div>`}).join('')||'<div class="empty">Sem gastos nesses dois meses.</div>'}</div>`}
-const VISOES={resumo:'Resumo',saldo:'Saldo',calendario:'Calendário',comparar:'Comparar'};
+const VISOES={resumo:'Resumo',categorias:'Rosca',saldo:'Saldo',calendario:'Calendário',comparar:'Comparar'};
 const abas=()=>`<div class="chips abas">${Object.entries(VISOES).map(([k,v])=>`<button data-visao="${k}" aria-pressed="${k===S.visao}">${v}</button>`).join('')}</div>`;
+
+const indice=(per,d)=>{const dias=Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5);
+ return per==='dia'?dias:per==='semana'?Math.floor((dias+3)/7):Math.floor((d.getFullYear()*12+d.getMonth())/{mes:1,tri:3,sem:6,ano:12}[per])};
 
 const views={
 inicio(){const all=itens(),f=faixa('mes',new Date()),l=entre(all,f),saldo=soma(l,'entrada')-soma(l,'gasto');
@@ -201,9 +204,11 @@ inicio(){const all=itens(),f=faixa('mes',new Date()),l=entre(all,f),saldo=soma(l
  ${pend.length?`<div class="card"><h2>Contas a pagar este mês</h2>${pend.slice(0,4).map(linhaFixa).join('')}</div>`:''}
  ${areceber.length?`<div class="card"><h2>A receber este mês</h2>${areceber.map(linhaFixa).join('')}</div>`:''}
  <div class="card"><h2>Últimos lançamentos</h2>${ate.slice(0,6).map(linha).join('')||'<div class="empty">Nada anotado ainda. Toque no + para registrar o primeiro gasto ou entrada.</div>'}</div>`},
-graficos(){if(S.visao!=='resumo')return abas()+{saldo:telaSaldo,calendario:telaCalendario,comparar:telaComparar}[S.visao]();
+graficos(){if(!['resumo','categorias'].includes(S.visao))return abas()+{saldo:telaSaldo,calendario:telaCalendario,comparar:telaComparar}[S.visao]();
  const all=itens(),per=S.per,n=PER[per][1],f=faixa(per,S.ref),l=entre(all,f);
- const serie=[...Array(n)].map((_,k)=>{const off=k-n+1,g=faixa(per,S.ref,off),x=entre(all,g);return{off,g,e:soma(x,'entrada'),s:soma(x,'gasto')}});
+ const sel=indice(per,S.ref),atual=indice(per,new Date());
+ let fim=S.fim??atual;if(sel>fim)fim=sel;if(sel<fim-n+1)fim=sel+n-1;S.fim=fim;
+ const serie=[...Array(n)].map((_,k)=>{const off=fim-sel-n+1+k,g=faixa(per,S.ref,off),x=entre(all,g);return{off,g,e:soma(x,'entrada'),s:soma(x,'gasto')}});
  const max=Math.max(1,...serie.flatMap(p=>[p.e,p.s])),W=340,H=150,w=W/n,bw=Math.min(18,w/2-5);
  const rect=(x,v,c)=>{if(!v)return'';const h=Math.max(3,v/max*H),r=Math.min(4,h);return`<path fill="var(--${c})" d="M${x} ${H+16}v${-(h-r)}q0 ${-r} ${r} ${-r}h${bw-2*r}q${r} 0 ${r} ${r}v${h-r}z"/>`};
  const fmt=v=>(v/100).toLocaleString('pt-BR',{notation:'compact',maximumFractionDigits:1});
@@ -211,13 +216,13 @@ graficos(){if(S.visao!=='resumo')return abas()+{saldo:telaSaldo,calendario:telaC
  const gastos=l.filter(i=>i.tipo==='gasto'),tg=soma(l,'gasto');
  const porCat=Object.entries(CATS.gasto).map(([k,c])=>[c,gastos.filter(i=>(CATS.gasto[i.cat]?i.cat:'outros')===k).reduce((s,i)=>s+i.valor,0)]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
  const porQ=nomes().map((q,k)=>[q,gastos.filter(i=>i.quem===k).reduce((s,i)=>s+i.valor,0)]);
- const ant=serie[n-2].s,dif=tg-ant;
+ const ant=soma(entre(all,faixa(per,S.ref,-1)),'gasto'),dif=tg-ant;
  const cor=cores();
- return abas()+`<div class="chips">${Object.entries(PER).map(([k,v])=>`<button data-per="${k}" aria-pressed="${k===per}">${v[0]}</button>`).join('')}</div>
- <div class="nav-p"><button data-mv="-1" aria-label="Anterior">‹</button><strong>${esc(f.nome)}</strong><button data-mv="1" aria-label="Próximo">›</button></div>
- ${totais(l)}<div class="card"><h2>Sobra: ${brl(soma(l,'entrada')-tg)}</h2>${ant?`<small>${dif===0?'Mesmo gasto':brl(Math.abs(dif))+(dif>0?' a mais':' a menos')} em relação ao período anterior</small>`:''}
+ const topo=abas()+`<div class="chips">${Object.entries(PER).map(([k,v])=>`<button data-per="${k}" aria-pressed="${k===per}">${v[0]}</button>`).join('')}</div>
+ <div class="nav-p"><button data-mv="-1" aria-label="Anterior">‹</button><strong>${esc(f.nome)}</strong><button data-mv="1" aria-label="Próximo">›</button></div>${sel!==atual?'<button data-hoje>Voltar para o período atual</button>':''}`;
+ if(S.visao==='categorias')return topo+`<div class="card"><h2>Para onde foi o dinheiro</h2>${rosca(l)}${porCat.map(([c,v])=>{const n=cor[Object.keys(CATS.gasto).find(k=>CATS.gasto[k]===c)]||0;return `<div class="cor" style="--k:var(--c${n})">${barra(`<span class="dot" style="background:var(--c${n})"></span>`+c[0]+' '+c[1],v,tg,`<small>${Math.round(v/tg*100)}% dos gastos</small>`)}</div>`}).join('')||'<div class="empty">Sem gastos neste período.</div>'}</div>`;
+ return topo+`${totais(l)}<div class="card"><h2>Sobra: ${brl(soma(l,'entrada')-tg)}</h2>${ant?`<small>${dif===0?'Mesmo gasto':brl(Math.abs(dif))+(dif>0?' a mais':' a menos')} em relação ao período anterior</small>`:''}
  <div class="chips" style="gap:14px;margin:8px 0"><span><span class="dot" style="background:var(--in)"></span>Entradas</span><span><span class="dot" style="background:var(--out)"></span>Gastos</span></div>${svg}<div id="tip">Toque numa coluna para ver os valores</div></div>
- <div class="card"><h2>Para onde foi o dinheiro</h2>${rosca(l)}${porCat.map(([c,v])=>{const n=cor[Object.keys(CATS.gasto).find(k=>CATS.gasto[k]===c)]||0;return `<div class="cor" style="--k:var(--c${n})">${barra(`<span class="dot" style="background:var(--c${n})"></span>`+c[0]+' '+c[1],v,tg,`<small>${Math.round(v/tg*100)}% dos gastos</small>`)}</div>`}).join('')||'<div class="empty">Sem gastos neste período.</div>'}</div>
  ${tg?`<div class="card"><h2>Quem gastou</h2>${porQ.map(([q,v])=>barra(esc(q),v,tg)).join('')}</div>`:''}`},
 extrato(){return `<div class="card" style="display:flex;flex-direction:column;gap:8px"><input id="busca" placeholder="Buscar: descrição, categoria, Pix…" value="${esc(S.busca)}" aria-label="Buscar"><div class="two"><select id="ftipo" aria-label="Tipo">${opts({todos:'Tudo',gasto:'Só gastos',entrada:'Só entradas'},S.ftipo)}</select><select id="fquem" aria-label="Quem">${opts({todos:'Todos',...nomes()},S.fquem)}</select></div></div><div class="card" id="lista">${lista()}</div>${downloads?'<button id="csv">Baixar planilha (CSV)</button>':''}`},
 cartoes(){return `<div class="card"><h2>Nossos cartões</h2>${cartoes().map(linhaCartao).join('')||'<div class="empty">Cadastrem os cartões de crédito e débito.</div>'}<button class="pri" data-cartao="">Adicionar cartão</button></div>`},
@@ -293,10 +298,11 @@ function contaFixa(id,novoTipo){const f=S.cfg.fixas?.[id],tipo=f?.tipo||novoTipo
  if(f)excluir($('#dlg'),()=>gravar('config/geral',{fixas:{[id]:{del:true}}}))}
 
 document.addEventListener('click',async e=>{const b=e.target.closest('button,.col');if(!b||b.closest('dialog'))return;const d=b.dataset;
- if(d.tab){S.tab=d.tab;S.ref=new Date();render();scrollTo(0,0)}
+ if(d.tab){S.tab=d.tab;S.ref=new Date();S.fim=null;render();scrollTo(0,0)}
  else if(b.id==='add')lancamento();
  else if(d.edit){const i=itens().find(x=>x.id===d.edit);if(i)lancamento(i)}
- else if(d.per){S.per=d.per;render()}
+ else if(d.per){S.per=d.per;S.ref=new Date();S.fim=null;render()}
+ else if(d.hoje!==undefined){S.ref=new Date();S.fim=null;render()}
  else if(d.mv||d.off!==undefined){S.ref=faixa(S.per,S.ref,Number(d.mv||d.off)).ini;const tip=d.tip;render();if(tip)$('#tip').textContent=tip}
  else if(d.pagar){const f=S.cfg.fixas?.[d.pagar];if(!f)return;b.disabled=true;if(await gravarItem(hoje(),'fx_'+d.pagar+'_'+mesAtual(),{tipo:f.tipo||'gasto',valor:f.valor,data:hoje(),cat:f.cat,desc:f.nome,quem:2,criado:Date.now(),del:false}))toast(f.tipo==='entrada'?'Entrada lançada':'Conta paga e lançada')}
  else if(d.fixa!==undefined)contaFixa(d.fixa,d.tipo);
