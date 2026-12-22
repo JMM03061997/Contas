@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#5b3fd1">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone-192.png">
+<script>try{const t=localStorage.getItem('tema');if(t)document.documentElement.dataset.theme=t}catch{}</script><meta name="theme-color" content="#5b3fd1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Nossas contas</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&display=swap">
@@ -51,11 +52,12 @@ svg{display:block;width:100%;height:auto}svg text{fill:var(--mute);font-size:11p
 .cal button i{position:absolute;inset:0;background:var(--accent)}.cal button b,.cal button span{position:relative;display:block}.cal button span{font-size:10px;font-weight:700}.cal button[aria-pressed="true"]{outline:3px solid var(--accent)}
 .cmp{height:7px;border-radius:99px;margin-top:4px;min-width:2px}
 .abas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.abas button{padding:9px 2px;font-size:13px}.cor i{background:var(--k)!important}
+nav button[data-tab]{flex:1 1 0;min-width:0;padding:6px 0;font-size:11.5px}#tema{flex:none;width:42px;height:42px;padding:0;font-size:19px;background:var(--card)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:700;z-index:9;max-width:90%;text-align:center}
 body{margin:0;padding-top:env(safe-area-inset-top,0px)}[hidden]{display:none!important}
 </style></head><body>
 <main>
-  <h1>Nossas contas</h1>
+  <div class="nav-p"><h1>Nossas contas</h1><button id="tema" type="button"></button></div>
   <div id="aviso" class="note" hidden></div>
   <form id="login" class="card" hidden><h2>Entrar</h2><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="senha" type="password" autocomplete="current-password" required></label><button class="pri">Entrar</button></form>
   <div id="view"></div>
@@ -63,6 +65,7 @@ body{margin:0;padding-top:env(safe-area-inset-top,0px)}[hidden]{display:none!imp
 <nav>
   <button data-tab="inicio"><span>🏠</span>Início</button>
   <button data-tab="graficos"><span>📊</span>Gráficos</button>
+  <button data-tab="contas"><span>📅</span>Contas</button>
   <button class="add" id="add" aria-label="Novo lançamento">+</button>
   <button data-tab="cartoes"><span>💳</span>Cartões</button>
   <button data-tab="extrato"><span>🧾</span>Extrato</button>
@@ -276,12 +279,12 @@ graficos(){if(!['resumo','categorias'].includes(S.visao))return abas()+{saldo:te
  ${tg?`<div class="card"><h2>Quem gastou</h2>${porQ.map(([q,v])=>barra(esc(q),v,tg)).join('')}</div>`:''}`},
 extrato(){return `<div class="card" style="display:flex;flex-direction:column;gap:8px"><input id="busca" placeholder="Buscar: descrição, categoria, Pix…" value="${esc(S.busca)}" aria-label="Buscar"><div class="two"><select id="ftipo" aria-label="Tipo">${opts({todos:'Tudo',gasto:'Só gastos',entrada:'Só entradas'},S.ftipo)}</select><select id="fquem" aria-label="Quem">${opts({todos:'Todos',...nomes()},S.fquem)}</select></div></div><div class="card" id="lista">${lista()}</div>${downloads?'<button id="csv">Baixar planilha (CSV)</button>':''}`},
 cartoes(){return `<div class="card"><h2>Nossos cartões</h2>${cartoes().map(linhaCartao).join('')||'<div class="empty">Cadastrem os cartões de crédito e débito.</div>'}<button class="pri" data-cartao="">Adicionar cartão</button></div>`},
-planos(){const l=entre(itens(),faixa('mes',new Date())),m=S.cfg.metas||{};
- const fg=fixas().filter(([,f])=>f.tipo!=='entrada'),fe=fixas().filter(([,f])=>f.tipo==='entrada');
- return `<div class="card"><h2>Nossos planos</h2>${planos().map(cardPlano).join('')||'<div class="empty">Criem um objetivo, como viagem ou reserva de emergência, e acompanhem quanto já juntaram.</div>'}<button class="pri" data-plano="">Criar plano</button></div>
- <div class="card"><h2>Dívidas</h2>${dividas().length?`<small style="margin-bottom:10px">Total que falta: ${brl(dividas().reduce((t,[k,x])=>t+restante(k,x),0))}</small>`:''}${dividas().map(cardDivida).join('')||'<div class="empty">Cadastrem empréstimos e financiamentos para ver quanto falta e quando terminam.</div>'}<button class="pri" data-divida="">Adicionar dívida</button></div>
+contas(){const fg=fixas().filter(([,f])=>f.tipo!=='entrada'),fe=fixas().filter(([,f])=>f.tipo==='entrada');
+ return `<div class="card"><h2>Dívidas</h2>${dividas().length?`<small style="margin-bottom:10px">Total que falta: ${brl(dividas().reduce((t,[k,x])=>t+restante(k,x),0))}</small>`:''}${dividas().map(cardDivida).join('')||'<div class="empty">Cadastrem empréstimos e financiamentos para ver quanto falta e quando terminam.</div>'}<button class="pri" data-divida="">Adicionar dívida</button></div>
  <div class="card"><h2>Contas fixas</h2>${fg.map(linhaFixa).join('')||'<div class="empty">Cadastre aluguel, luz, internet e outras contas de todo mês.</div>'}<button class="pri" data-fixa="">Adicionar conta fixa</button></div>
- <div class="card"><h2>Entradas fixas</h2>${fe.map(linhaFixa).join('')||'<div class="empty">Cadastre salários e outras entradas de todo mês.</div>'}<button class="pri" data-fixa="" data-tipo="entrada">Adicionar entrada fixa</button></div>
+ <div class="card"><h2>Entradas fixas</h2>${fe.map(linhaFixa).join('')||'<div class="empty">Cadastre salários e outras entradas de todo mês.</div>'}<button class="pri" data-fixa="" data-tipo="entrada">Adicionar entrada fixa</button></div>`},
+planos(){const l=entre(itens(),faixa('mes',new Date())),m=S.cfg.metas||{};
+ return `<div class="card"><h2>Nossos planos</h2>${planos().map(cardPlano).join('')||'<div class="empty">Criem um objetivo, como viagem ou reserva de emergência, e acompanhem quanto já juntaram.</div>'}<button class="pri" data-plano="">Criar plano</button></div>
  <div class="card"><h2>Limite do mês por categoria</h2>${Object.entries(CATS.gasto).filter(([k])=>m[k]>0).map(([k,c])=>{const v=l.filter(i=>i.tipo==='gasto'&&i.cat===k).reduce((s,i)=>s+i.valor,0);return barra(c[0]+' '+c[1],v,m[k],`<small class="${v>m[k]?'over':''}">${v>m[k]?'⚠️ Passou '+brl(v-m[k]):'Restam '+brl(m[k]-v)} de ${brl(m[k])}</small>`)}).join('')||'<div class="empty">Defina quanto querem gastar por mês em cada categoria.</div>'}<button id="metas">Definir limites</button></div>
  <button id="categorias">Categorias</button><button id="nomes">Trocar nossos nomes</button><button id="sair">Sair da conta</button>`}
 };
@@ -349,6 +352,7 @@ function contaFixa(id,novoTipo){const f=S.cfg.fixas?.[id],tipo=f?.tipo||novoTipo
  if(f)excluir($('#dlg'),()=>gravar('config/geral',{fixas:{[id]:{del:true}}}))}
 
 document.addEventListener('click',async e=>{const b=e.target.closest('button,.col');if(!b||b.closest('dialog'))return;const d=b.dataset;
+ if(b.id==='tema'){const t=escuro()?'light':'dark';document.documentElement.dataset.theme=t;pref.set('tema',t);pintaTema();return}
  if(d.tab){S.tab=d.tab;S.ref=new Date();S.fim=null;render();scrollTo(0,0)}
  else if(b.id==='add')lancamento();
  else if(d.edit){const i=itens().find(x=>x.id===d.edit);if(i)lancamento(i)}
@@ -379,6 +383,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,.co
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest?.('.col'))e.target.closest('.col').dispatchEvent(new MouseEvent('click',{bubbles:true}))});
 document.addEventListener('input',e=>{const t=e.target;if(['busca','ftipo','fquem'].includes(t.id)){S[t.id]=t.value;$('#lista').innerHTML=lista()}});
 
+const escuro=()=>(document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';
+function pintaTema(){const e=escuro(),b=$('#tema');b.textContent=e?'☀️':'🌙';b.setAttribute('aria-label',e?'Usar modo claro':'Usar modo escuro');document.querySelector('meta[name=theme-color]').content=e?'#141122':'#f3f1fa'}
+pintaTema();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',pintaTema);
 const aviso=m=>{$('#aviso').textContent=m;$('#aviso').hidden=!m};
 render();
 </script>
