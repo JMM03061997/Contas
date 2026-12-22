@@ -208,13 +208,13 @@ trava(true);
  const [{initializeApp},A,F]=await Promise.all([import(V+'firebase-app.js'),import(V+'firebase-auth.js'),import(V+'firebase-firestore.js')]);
  const app=initializeApp(firebaseConfig),auth=A.getAuth(app);
  const fs=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});
- let parar=[];
+ let parar=[],erro='';
  sair=()=>A.signOut(auth);
  A.onAuthStateChanged(auth,u=>{
-  parar.forEach(f=>f());parar=[];nuvem=null;S.meses={};S.cfg={};aviso('');$('#dlg').close();
+  parar.forEach(f=>f());parar=[];nuvem=null;S.meses={};S.cfg={};aviso(u?'':erro);if(u)erro='';$('#dlg').close();
   $('#login').hidden=!!u;trava(!u);if(!u)return;
   nuvem=(p,d)=>F.setDoc(F.doc(fs,p),d,{merge:true});
-  const falha=()=>{trava(true);aviso('Este e-mail não tem acesso, ou as regras do Firebase não foram publicadas.');$('#login').hidden=false;A.signOut(auth)};
+  const falha=e=>{erro=e.code==='permission-denied'?'O e-mail '+u.email+' não está liberado nas regras do Firebase.':'Erro ao abrir as contas ('+e.code+').';A.signOut(auth)};
   parar=[F.onSnapshot(F.collection(fs,'meses'),q=>{S.meses=Object.fromEntries(q.docs.map(d=>[d.id,d.data()]));render()},falha),
    F.onSnapshot(F.doc(fs,'config/geral'),d=>{S.cfg=d.data()||{};render()},()=>{})];
  });
