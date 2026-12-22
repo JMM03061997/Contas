@@ -144,10 +144,25 @@ function movPlano(id,sinal){const p=S.cfg.planos?.[id];if(!p)return;abrir(`<h2>$
   fd=>{const v=cents(fd.get('valor'));if(!v){toast('Digite um valor maior que zero.');return false}if(sinal<0&&v>guardado(p)){toast('O plano só tem '+brl(guardado(p))+'.');return false}
   return gravar('config/geral',{planos:{[id]:{movs:{[novoId()]:sinal*v}}}})})}
 
+// lançado no mês + fixos que ainda não foram pagos ou recebidos
+function prev(ym){const l=itens().filter(i=>i.data.slice(0,7)===ym),pend=fixas().filter(([id])=>{const i=S.meses[ym]?.itens?.['fx_'+id+'_'+ym];return !i||i.del}).map(([,f])=>f);
+ const ent=pend.filter(f=>f.tipo==='entrada'),sai=pend.filter(f=>f.tipo!=='entrada'),sv=a=>a.reduce((t,f)=>t+f.valor,0),e=soma(l,'entrada')+sv(ent),g=soma(l,'gasto')+sv(sai);
+ return{l,ent,sai,aReceber:sv(ent),aPagar:sv(sai),e,g,sobra:e-g}}
+const sinal=v=>(v<0?'⚠️ ':'')+brl(v);
+function cardPrevisao(){const p=prev(mesAtual()),par=(a,b)=>`<div class="nav-p" style="padding:4px 0"><span>${a}</span><span class="val">${b}</span></div>`;
+ const prox=[1,2,3,4,5,6].map(k=>{const ym=addMes(mesAtual()+'-01',k).slice(0,7),x=prev(ym);return `<button class="row" data-prev="${ym}"><span class="ico">📅</span><span>${esc(nomeMes(ym))}<small>entra ${brl(x.e)}</small><small>sai ${brl(x.g)}</small></span><span class="val">${sinal(x.sobra)}<small>${x.sobra<0?'vai faltar':'sobra'}</small></span></button>`}).join('');
+ return `<div class="card"><h2>Previsão deste mês</h2>${par('Ainda vai entrar',brl(p.aReceber))}${par('Contas fixas a pagar',brl(p.aPagar))}${par('Total de entradas',brl(p.e))}${par('Total comprometido',brl(p.g))}<div class="note" style="margin-top:8px">${p.sobra<0?'Deve faltar ':'Deve sobrar '}<b>${brl(Math.abs(p.sobra))}</b></div></div>
+ <div class="card"><h2>Próximos meses</h2>${prox}<small>Conta o que já está anotado (inclusive parcelas) e os fixos. Gastos do dia a dia que ainda vão acontecer não entram.</small></div>`}
+function verPrevisao(ym){const p=prev(ym),d=$('#dlg'),par=(n,v,sub,t)=>`<div class="row"><span class="ico">${t==='entrada'?'💰':'🧾'}</span><span>${esc(n)}<small>${esc(sub)}</small></span><span class="val">${t==='entrada'?'+':'−'} ${brl(v)}</span></div>`;
+ const linhas=[...p.ent.map(f=>par(f.nome,f.valor,'entrada fixa','entrada')),...p.sai.map(f=>par(f.nome,f.valor,'conta fixa','gasto')),...p.l.map(i=>par(i.desc||cat(i)[1],i.valor,i.np?'parcela '+i.parc+' de '+i.np:dt(i.data).toLocaleDateString('pt-BR'),i.tipo))].join('');
+ d.innerHTML=`<h2 style="text-transform:capitalize">${esc(nomeMes(ym).split(' de ')[0])} ${ym.slice(0,4)}</h2><p><b>${p.sobra<0?'Deve faltar ':'Deve sobrar '}${brl(Math.abs(p.sobra))}</b></p>${linhas||'<div class="empty">Nada previsto ainda.</div>'}<button data-f style="width:100%;margin-top:12px">Fechar</button>`;
+ d.querySelector('[data-f]').onclick=()=>d.close();d.showModal()}
+
 const views={
 inicio(){const all=itens(),f=faixa('mes',new Date()),l=entre(all,f),saldo=soma(l,'entrada')-soma(l,'gasto');
  const pend=fixas().filter(([id,x])=>x.tipo!=='entrada'&&!paga(id)),areceber=fixas().filter(([id,x])=>x.tipo==='entrada'&&!paga(id)),ate=all.filter(i=>i.data<=hoje()),tot=soma(ate,'entrada')-soma(ate,'gasto');
  return `<div class="card hero">Sobra de ${esc(f.nome)}<b>${brl(saldo)}</b>Saldo acumulado: ${brl(tot)}</div>${totais(l)}
+ ${cardPrevisao()}
  ${pend.length?`<div class="card"><h2>Contas a pagar este mês</h2>${pend.slice(0,4).map(linhaFixa).join('')}</div>`:''}
  ${areceber.length?`<div class="card"><h2>A receber este mês</h2>${areceber.map(linhaFixa).join('')}</div>`:''}
  <div class="card"><h2>Últimos lançamentos</h2>${ate.slice(0,6).map(linha).join('')||'<div class="empty">Nada anotado ainda. Toque no + para registrar o primeiro gasto ou entrada.</div>'}</div>`},
@@ -251,6 +266,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,.co
  else if(d.cartao!==undefined)cartaoForm(d.cartao);
  else if(d.plano!==undefined)planoForm(d.plano);
  else if(d.mov)movPlano(d.mov,Number(d.s));
+ else if(d.prev)verPrevisao(d.prev);
  else if(d.fatura)verFatura(d.fatura,d.ym);
  else if(b.id==='metas')abrir('<h2>Limite por mês (R$)</h2><small>Deixe em branco para não ter limite.</small>'+Object.entries(CATS.gasto).map(([k,c])=>`<label>${c[0]} ${c[1]}<input id="m_${k}" name="${k}" inputmode="decimal" value="${txt(S.cfg.metas?.[k])}"></label>`).join(''),fd=>gravar('config/geral',{metas:Object.fromEntries([...fd].map(([k,v])=>[k,cents(v)]))}));
  else if(b.id==='nomes')abrir(`<h2>Nossos nomes</h2><label>Pessoa 1<input id="n1" name="a" maxlength="20" value="${esc(S.cfg.nomes?.[0])}"></label><label>Pessoa 2<input id="n2" name="b" maxlength="20" value="${esc(S.cfg.nomes?.[1])}"></label>`,fd=>gravar('config/geral',{nomes:[fd.get('a').trim(),fd.get('b').trim()]}));
