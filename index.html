@@ -28,7 +28,7 @@ label{display:block;font-weight:700;font-size:13px;color:var(--mute)}label input
 .chips button[aria-pressed="true"]{background:var(--accent);color:var(--on)}
 .nav-p{display:flex;align-items:center;justify-content:space-between;gap:8px}.nav-p strong{text-align:center}.nav-p strong::first-letter{text-transform:uppercase}
 .row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border-radius:14px;padding:9px 0;border-bottom:1px solid var(--line)}
-.row:last-child{border-bottom:0}.row>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.row:last-child{border-bottom:0}.card>button.pri{margin-top:10px}.row>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
 .ico{width:42px;height:42px;flex:none;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:20px}
 small{display:block;color:var(--mute);font-weight:500;font-size:12.5px}
 .val{font-weight:900;white-space:nowrap;text-align:right}
@@ -95,19 +95,42 @@ function faixa(per,ref,off=0){const y=ref.getFullYear(),m=ref.getMonth(),d=ref.g
 const entre=(l,f)=>l.filter(i=>i.data>=f.a&&i.data<=f.b);
 const soma=(l,t)=>l.reduce((s,i)=>s+(i.tipo===t?i.valor:0),0);
 
-const linha=i=>`<button class="row" data-edit="${esc(i.id)}"><span class="ico">${cat(i)[0]}</span><span>${esc(i.desc||cat(i)[1])}<small>${dt(i.data).toLocaleDateString('pt-BR')} · ${esc(nomes()[i.quem]||'')}</small></span><span class="val">${i.tipo==='entrada'?'+':'−'} ${brl(i.valor)}<small><span class="dot" style="background:var(--${i.tipo==='entrada'?'in':'out'})"></span>${i.tipo==='entrada'?'entrada':'gasto'}</small></span></button>`;
+const linha=i=>`<button class="row" data-edit="${esc(i.id)}"><span class="ico">${cat(i)[0]}</span><span>${esc(i.desc||cat(i)[1])}<small>${dt(i.data).toLocaleDateString('pt-BR')} · ${esc(nomes()[i.quem]||'')}${i.np?' · '+Number(i.parc)+'/'+Number(i.np):''}${i.cartao&&S.cfg.cartoes?.[i.cartao]?' · 💳 '+esc(S.cfg.cartoes[i.cartao].nome):''}</small></span><span class="val">${i.tipo==='entrada'?'+':'−'} ${brl(i.valor)}<small><span class="dot" style="background:var(--${i.tipo==='entrada'?'in':'out'})"></span>${i.tipo==='entrada'?'entrada':'gasto'}</small></span></button>`;
 const totais=l=>`<div class="two"><div class="card"><span class="dot" style="background:var(--in)"></span>Entrou<b>${brl(soma(l,'entrada'))}</b></div><div class="card"><span class="dot" style="background:var(--out)"></span>Saiu<b>${brl(soma(l,'gasto'))}</b></div></div>`;
 const barra=(rot,val,max,extra='')=>`<div style="margin-bottom:12px"><div class="nav-p"><span>${rot}</span><span class="val">${brl(val)}</span></div><div class="bar"><i style="width:${Math.min(100,max?val/max*100:0)}%"></i></div>${extra}</div>`;
 const mesAtual=()=>hoje().slice(0,7);
 const fixas=()=>Object.entries(S.cfg.fixas||{}).filter(([,f])=>f&&!f.del).sort((a,b)=>a[1].dia-b[1].dia);
 const paga=id=>{const i=S.meses[mesAtual()]?.itens?.['fx_'+id+'_'+mesAtual()];return !!i&&!i.del};
 
+const addMes=(d,k)=>{const x=dt(d),a=new Date(x.getFullYear(),x.getMonth()+k,1),u=new Date(a.getFullYear(),a.getMonth()+1,0).getDate();a.setDate(Math.min(x.getDate(),u));return iso(a)};
+const diaNoMes=(ym,dia)=>{const[a,m]=ym.split('-').map(Number);return iso(new Date(a,m-1,Math.min(dia,new Date(a,m,0).getDate())))};
+const cartoes=()=>Object.entries(S.cfg.cartoes||{}).filter(([,c])=>c&&!c.del);
+// fatura identificada pelo mês do vencimento
+const mesFatura=(data,c)=>{const d=dt(data),fecha=Math.min(c.fecha,new Date(d.getFullYear(),d.getMonth()+1,0).getDate());return addMes(data.slice(0,7)+'-01',(d.getDate()>fecha?1:0)+(c.vence<=c.fecha?1:0)).slice(0,7)};
+const fatura=(id,ym)=>itens().filter(i=>i.tipo==='gasto'&&i.cartao===id&&mesFatura(i.data,S.cfg.cartoes[id])===ym);
+const nomeMes=ym=>dt(ym+'-01').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+function linhaCartao([id,c]){const atual=mesFatura(hoje(),c),ant=addMes(atual+'-01',-1).slice(0,7);
+ // mostra a fatura já fechada enquanto não for paga
+ const ym=!c.pagas?.[ant]&&fatura(id,ant).length?ant:atual,v=soma(fatura(id,ym),'gasto'),venc=diaNoMes(ym,c.vence);
+ const st=c.pagas?.[ym]?'✅ paga':ym===atual?'aberta':venc<hoje()?'⚠️ atrasada':'fechada';
+ return `<div class="row"><span class="ico">💳</span><span>${esc(c.nome)}<small><b>${brl(v)}</b></small><small>Fatura ${st} · vence ${dt(venc).toLocaleDateString('pt-BR')}</small><small>fecha dia ${Number(c.fecha)}</small></span><button data-fatura="${esc(id)}" data-ym="${ym}" aria-label="Ver fatura">›</button><button data-cartao="${esc(id)}" aria-label="Editar ${esc(c.nome)}">✏️</button></div>`}
+function verFatura(id,ym){const c=S.cfg.cartoes?.[id];if(!c)return;const l=fatura(id,ym),d=$('#dlg'),paga=!!c.pagas?.[ym];
+ d.innerHTML=`<h2>${esc(c.nome)}</h2><div class="nav-p"><button data-m="-1" aria-label="Fatura anterior">‹</button><strong>${esc(nomeMes(ym))}</strong><button data-m="1" aria-label="Próxima fatura">›</button></div><p><b>Total: ${brl(soma(l,'gasto'))}</b> · vence ${dt(diaNoMes(ym,c.vence)).toLocaleDateString('pt-BR')}</p>${l.map(i=>linha(i).replace('<button class="row"','<div class="row"').replace('</button>','</div>')).join('')||'<div class="empty">Sem compras nesta fatura.</div>'}<div class="chips" style="margin-top:12px"><button class="pri" data-p>${paga?'Desmarcar paga':'Marcar como paga'}</button><button data-f>Fechar</button></div>`;
+ d.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>verFatura(id,addMes(ym+'-01',Number(b.dataset.m)).slice(0,7)));
+ d.querySelector('[data-f]').onclick=()=>d.close();
+ d.querySelector('[data-p]').onclick=async()=>{if(await gravar('config/geral',{cartoes:{[id]:{pagas:{[ym]:!paga}}}}))d.close()};
+ if(!d.open)d.showModal()}
+function cartaoForm(id){const c=S.cfg.cartoes?.[id];abrir(`<h2>Cartão de crédito</h2><label>Nome<input id="cn" name="nome" maxlength="30" value="${esc(c?.nome)}" placeholder="Ex.: Nubank" required></label><label>Dia do fechamento<input id="cf" type="number" name="fecha" min="1" max="31" value="${c?.fecha||''}" required></label><label>Dia do vencimento<input id="cv" type="number" name="vence" min="1" max="31" value="${c?.vence||''}" required></label>`,
+  fd=>gravar('config/geral',{cartoes:{[id||novoId()]:{nome:fd.get('nome').trim(),fecha:Number(fd.get('fecha')),vence:Number(fd.get('vence')),del:false}}}));
+ if(c)excluir($('#dlg'),()=>gravar('config/geral',{cartoes:{[id]:{del:true}}}))}
+
 const views={
 inicio(){const all=itens(),f=faixa('mes',new Date()),l=entre(all,f),saldo=soma(l,'entrada')-soma(l,'gasto');
- const pend=fixas().filter(([id])=>!paga(id)),tot=soma(all,'entrada')-soma(all,'gasto');
+ const pend=fixas().filter(([id,x])=>x.tipo!=='entrada'&&!paga(id)),areceber=fixas().filter(([id,x])=>x.tipo==='entrada'&&!paga(id)),ate=all.filter(i=>i.data<=hoje()),tot=soma(ate,'entrada')-soma(ate,'gasto');
  return `<div class="card hero">Sobra de ${esc(f.nome)}<b>${brl(saldo)}</b>Saldo acumulado: ${brl(tot)}</div>${totais(l)}
  ${pend.length?`<div class="card"><h2>Contas a pagar este mês</h2>${pend.slice(0,4).map(linhaFixa).join('')}</div>`:''}
- <div class="card"><h2>Últimos lançamentos</h2>${all.slice(0,6).map(linha).join('')||'<div class="empty">Nada anotado ainda. Toque no + para registrar o primeiro gasto ou entrada.</div>'}</div>`},
+ ${areceber.length?`<div class="card"><h2>A receber este mês</h2>${areceber.map(linhaFixa).join('')}</div>`:''}
+ <div class="card"><h2>Últimos lançamentos</h2>${ate.slice(0,6).map(linha).join('')||'<div class="empty">Nada anotado ainda. Toque no + para registrar o primeiro gasto ou entrada.</div>'}</div>`},
 graficos(){const all=itens(),per=S.per,n=PER[per][1],f=faixa(per,S.ref),l=entre(all,f);
  const serie=[...Array(n)].map((_,k)=>{const off=k-n+1,g=faixa(per,S.ref,off),x=entre(all,g);return{off,g,e:soma(x,'entrada'),s:soma(x,'gasto')}});
  const max=Math.max(1,...serie.flatMap(p=>[p.e,p.s])),W=340,H=150,w=W/n,bw=Math.min(18,w/2-5);
@@ -126,11 +149,16 @@ graficos(){const all=itens(),per=S.per,n=PER[per][1],f=faixa(per,S.ref),l=entre(
  ${tg?`<div class="card"><h2>Quem gastou</h2>${porQ.map(([q,v])=>barra(esc(q),v,tg)).join('')}</div>`:''}`},
 extrato(){return `<div class="card" style="display:flex;flex-direction:column;gap:8px"><input id="busca" placeholder="Buscar por descrição ou categoria" value="${esc(S.busca)}" aria-label="Buscar"><div class="two"><select id="ftipo" aria-label="Tipo">${opts({todos:'Tudo',gasto:'Só gastos',entrada:'Só entradas'},S.ftipo)}</select><select id="fquem" aria-label="Quem">${opts({todos:'Todos',...nomes()},S.fquem)}</select></div></div><div class="card" id="lista">${lista()}</div>${downloads?'<button id="csv">Baixar planilha (CSV)</button>':''}`},
 planos(){const l=entre(itens(),faixa('mes',new Date())),m=S.cfg.metas||{};
- return `<div class="card"><h2>Contas fixas</h2>${fixas().map(linhaFixa).join('')||'<div class="empty">Cadastre aluguel, luz, internet e outras contas de todo mês.</div>'}<button class="pri" data-fixa="">Adicionar conta fixa</button></div>
+ const fg=fixas().filter(([,f])=>f.tipo!=='entrada'),fe=fixas().filter(([,f])=>f.tipo==='entrada');
+ return `<div class="card"><h2>Cartões de crédito</h2>${cartoes().map(linhaCartao).join('')||'<div class="empty">Cadastre os cartões para acompanhar as faturas.</div>'}<button class="pri" data-cartao="">Adicionar cartão</button></div>
+ <div class="card"><h2>Contas fixas</h2>${fg.map(linhaFixa).join('')||'<div class="empty">Cadastre aluguel, luz, internet e outras contas de todo mês.</div>'}<button class="pri" data-fixa="">Adicionar conta fixa</button></div>
+ <div class="card"><h2>Entradas fixas</h2>${fe.map(linhaFixa).join('')||'<div class="empty">Cadastre salários e outras entradas de todo mês.</div>'}<button class="pri" data-fixa="" data-tipo="entrada">Adicionar entrada fixa</button></div>
  <div class="card"><h2>Limite do mês por categoria</h2>${Object.entries(CATS.gasto).filter(([k])=>m[k]>0).map(([k,c])=>{const v=l.filter(i=>i.tipo==='gasto'&&i.cat===k).reduce((s,i)=>s+i.valor,0);return barra(c[0]+' '+c[1],v,m[k],`<small class="${v>m[k]?'over':''}">${v>m[k]?'⚠️ Passou '+brl(v-m[k]):'Restam '+brl(m[k]-v)} de ${brl(m[k])}</small>`)}).join('')||'<div class="empty">Defina quanto querem gastar por mês em cada categoria.</div>'}<button id="metas">Definir limites</button></div>
  <button id="nomes">Trocar nossos nomes</button><button id="sair">Sair da conta</button>`}
 };
-function linhaFixa([id,f]){const ok=paga(id);return `<div class="row"><span class="ico">${(CATS.gasto[f.cat]||CATS.gasto.outros)[0]}</span><span>${esc(f.nome)}<small>dia ${Number(f.dia)} · ${brl(f.valor)}</small></span>${ok?'<span class="val">✅ Paga</span>':`<button class="pri" data-pagar="${esc(id)}">Pagar</button>`}<button data-fixa="${esc(id)}" aria-label="Editar ${esc(f.nome)}">✏️</button></div>`}
+function linhaFixa([id,f]){const ok=paga(id),ent=f.tipo==='entrada',venc=diaNoMes(mesAtual(),f.dia),atraso=!ok&&venc<hoje();
+ const st=ok?(ent?'recebida':'paga'):atraso?(ent?'⚠️ ainda não recebida':'⚠️ atrasada'):venc===hoje()?'é hoje':(ent?'a receber':'a pagar');
+ return `<div class="row"><span class="ico">${cat({tipo:ent?'entrada':'gasto',cat:f.cat})[0]}</span><span>${esc(f.nome)}<small>dia ${Number(f.dia)} · ${brl(f.valor)}</small><small class="${atraso&&!ent?'over':''}">${st}</small></span>${ok?'<span class="val">✅</span>':`<button class="pri" data-pagar="${esc(id)}">${ent?'Receber':'Pagar'}</button>`}<button data-fixa="${esc(id)}" aria-label="Editar ${esc(f.nome)}">✏️</button></div>`}
 const opts=(o,sel)=>Object.entries(o).map(([k,v])=>`<option value="${esc(k)}" ${k==sel?'selected':''}>${esc(v)}</option>`).join('');
 function lista(){const q=S.busca.toLowerCase();const l=itens().filter(i=>(S.ftipo==='todos'||i.tipo===S.ftipo)&&(S.fquem==='todos'||i.quem==S.fquem)&&(!q||((i.desc||'')+' '+cat(i)[1]).toLowerCase().includes(q)));
  return l.slice(0,300).map(linha).join('')||'<div class="empty">Nenhum lançamento encontrado.</div>'}
@@ -161,19 +189,28 @@ function lancamento(old){let tipo=old?.tipo||'gasto';const eu=old?.quem??Number(
  <label>Categoria<select id="fcat" name="cat">${catOpts(old?.cat)}</select></label>
  <label>Descrição<input id="fdesc" name="desc" maxlength="80" value="${esc(old?.desc)}" placeholder="Ex.: feira de sábado"></label>
  <label>Data<input id="fdata" type="date" name="data" value="${old?.data||hoje()}" required></label>
- <label>Quem<select id="quem" name="quem">${opts({...nomes()},eu)}</select></label>`,async fd=>{
+ <label>Quem<select id="quem" name="quem">${opts({...nomes()},eu)}</select></label>
+ <div id="pg"><label>Forma de pagamento<select id="cartao" name="cartao">${opts({'':'Dinheiro, Pix ou débito',...Object.fromEntries(cartoes().map(([k,c])=>[k,'Cartão '+c.nome]))},old?.cartao||'')}</select></label>${old?(old.np?`<small>Parcela ${old.parc} de ${old.np}. A alteração vale só para esta parcela.</small>`:''):`<label>Parcelas<input id="np" name="np" type="number" inputmode="numeric" min="1" max="48" value="1"></label><small>Digite o valor total. O app divide pelas parcelas.</small>`}</div>`,async fd=>{
   const valor=cents(fd.get('valor'));if(!valor){toast('Digite um valor maior que zero.');return false}
   const data=fd.get('data'),id=old?.id||novoId();
-  const item={tipo,valor,data,cat:fd.get('cat'),desc:fd.get('desc').trim(),quem:Number(fd.get('quem')),criado:old?.criado||Date.now(),del:false};
+  const {id:_,...base}=old||{};
+  const item={...base,cartao:tipo==='gasto'?fd.get('cartao'):'',tipo,valor,data,cat:fd.get('cat'),desc:fd.get('desc').trim(),quem:Number(fd.get('quem')),criado:old?.criado||Date.now(),del:false};
   if(item.quem<2)pref.set('eu',item.quem);
+  const np=!old&&tipo==='gasto'?Math.min(48,Math.max(1,Math.floor(Number(fd.get('np'))||1))):1;
+  if(np>1){const parte=Math.floor(valor/np);if(!parte){toast('Valor pequeno demais para tantas parcelas.');return false}
+   for(let k=1;k<=np;k++){const d=addMes(data,k-1);if(!await gravarItem(d,id+'_p'+k,{...item,data:d,valor:k===1?valor-parte*(np-1):parte,grupo:id,parc:k,np}))return false}
+   toast('Salvo em '+np+' parcelas');return}
   if(!await gravarItem(data,id,item))return false;
   if(old&&old.data.slice(0,7)!==data.slice(0,7)&&!await gravarItem(old.data,id,{del:true}))return false;
   toast('Salvo')});
- const d=$('#dlg'),marca=()=>d.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===tipo));
+ const d=$('#dlg'),marca=()=>{d.querySelector('#pg').hidden=tipo!=='gasto';d.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===tipo))};
  d.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tipo=b.dataset.t;d.querySelector('#fcat').innerHTML=catOpts();marca()});marca();
- if(old)excluir(d,()=>gravarItem(old.data,old.id,{del:true}))}
-function contaFixa(id){const f=S.cfg.fixas?.[id];abrir(`<h2>Conta fixa</h2><label>Nome<input id="xn" name="nome" maxlength="50" value="${esc(f?.nome)}" required></label><label>Valor (R$)<input id="xv" name="valor" inputmode="decimal" value="${txt(f?.valor)}" required></label><label>Dia do vencimento<input id="xd" type="number" name="dia" min="1" max="31" value="${f?.dia||5}" required></label><label>Categoria<select id="xc" name="cat">${opts(Object.fromEntries(Object.entries(CATS.gasto).map(([k,c])=>[k,c[1]])),f?.cat||'contas')}</select></label>`,
-  fd=>{const valor=cents(fd.get('valor'));if(!valor){toast('Digite um valor maior que zero.');return false}return gravar('config/geral',{fixas:{[id||novoId()]:{nome:fd.get('nome').trim(),valor,dia:Number(fd.get('dia')),cat:fd.get('cat'),del:false}}})});
+ if(old){excluir(d,()=>gravarItem(old.data,old.id,{del:true}));
+  if(old.grupo){const b=document.createElement('button');b.type='button';b.textContent='Excluir todas as parcelas';b.onclick=async()=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Toque de novo: apaga as '+old.np+' parcelas';return}
+   for(const i of itens().filter(i=>i.grupo===old.grupo))if(!await gravarItem(i.data,i.id,{del:true}))return;d.close()};d.querySelector('form').append(b)}}}
+function contaFixa(id,novoTipo){const f=S.cfg.fixas?.[id],tipo=f?.tipo||novoTipo||'gasto',ent=tipo==='entrada';
+ abrir(`<h2>${ent?'Entrada fixa':'Conta fixa'}</h2><label>Nome<input id="xn" name="nome" maxlength="50" value="${esc(f?.nome)}" required></label><label>Valor (R$)<input id="xv" name="valor" inputmode="decimal" value="${txt(f?.valor)}" required></label><label>Dia ${ent?'do recebimento':'do vencimento'}<input id="xd" type="number" name="dia" min="1" max="31" value="${f?.dia||5}" required></label><label>Categoria<select id="xc" name="cat">${opts(Object.fromEntries(Object.entries(CATS[tipo]).map(([k,c])=>[k,c[1]])),f?.cat||(ent?'salario':'contas'))}</select></label>`,
+  fd=>{const valor=cents(fd.get('valor'));if(!valor){toast('Digite um valor maior que zero.');return false}return gravar('config/geral',{fixas:{[id||novoId()]:{tipo,nome:fd.get('nome').trim(),valor,dia:Number(fd.get('dia')),cat:fd.get('cat'),del:false}}})});
  if(f)excluir($('#dlg'),()=>gravar('config/geral',{fixas:{[id]:{del:true}}}))}
 
 document.addEventListener('click',async e=>{const b=e.target.closest('button,.col');if(!b||b.closest('dialog'))return;const d=b.dataset;
@@ -182,13 +219,15 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,.co
  else if(d.edit){const i=itens().find(x=>x.id===d.edit);if(i)lancamento(i)}
  else if(d.per){S.per=d.per;render()}
  else if(d.mv||d.off!==undefined){S.ref=faixa(S.per,S.ref,Number(d.mv||d.off)).ini;const tip=d.tip;render();if(tip)$('#tip').textContent=tip}
- else if(d.pagar){const f=S.cfg.fixas?.[d.pagar];if(!f)return;b.disabled=true;if(await gravarItem(hoje(),'fx_'+d.pagar+'_'+mesAtual(),{tipo:'gasto',valor:f.valor,data:hoje(),cat:f.cat,desc:f.nome,quem:2,criado:Date.now(),del:false}))toast('Conta paga e lançada')}
- else if(d.fixa!==undefined)contaFixa(d.fixa);
+ else if(d.pagar){const f=S.cfg.fixas?.[d.pagar];if(!f)return;b.disabled=true;if(await gravarItem(hoje(),'fx_'+d.pagar+'_'+mesAtual(),{tipo:f.tipo||'gasto',valor:f.valor,data:hoje(),cat:f.cat,desc:f.nome,quem:2,criado:Date.now(),del:false}))toast(f.tipo==='entrada'?'Entrada lançada':'Conta paga e lançada')}
+ else if(d.fixa!==undefined)contaFixa(d.fixa,d.tipo);
+ else if(d.cartao!==undefined)cartaoForm(d.cartao);
+ else if(d.fatura)verFatura(d.fatura,d.ym);
  else if(b.id==='metas')abrir('<h2>Limite por mês (R$)</h2><small>Deixe em branco para não ter limite.</small>'+Object.entries(CATS.gasto).map(([k,c])=>`<label>${c[0]} ${c[1]}<input id="m_${k}" name="${k}" inputmode="decimal" value="${txt(S.cfg.metas?.[k])}"></label>`).join(''),fd=>gravar('config/geral',{metas:Object.fromEntries([...fd].map(([k,v])=>[k,cents(v)]))}));
  else if(b.id==='nomes')abrir(`<h2>Nossos nomes</h2><label>Pessoa 1<input id="n1" name="a" maxlength="20" value="${esc(S.cfg.nomes?.[0])}"></label><label>Pessoa 2<input id="n2" name="b" maxlength="20" value="${esc(S.cfg.nomes?.[1])}"></label>`,fd=>gravar('config/geral',{nomes:[fd.get('a').trim(),fd.get('b').trim()]}));
  else if(b.id==='sair')sair?.();
  else if(b.id==='csv'){const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
-  const data='\ufeff'+['Data;Tipo;Categoria;Descrição;Quem;Valor',...itens().map(i=>[i.data,i.tipo,cat(i)[1],i.desc||'',nomes()[i.quem]||''].map(q).join(';')+';'+txt(i.valor))].join('\r\n');
+  const data='\ufeff'+['Data;Tipo;Categoria;Descrição;Quem;Parcela;Cartão;Valor',...itens().map(i=>[i.data,i.tipo,cat(i)[1],i.desc||'',nomes()[i.quem]||'',i.np?i.parc+' de '+i.np:'',S.cfg.cartoes?.[i.cartao]?.nome||''].map(q).join(';')+';'+txt(i.valor))].join('\r\n');
   try{await downloads.save({filename:'nossas-contas.csv',data})}catch{toast('Download cancelado.')}}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest?.('.col'))e.target.closest('.col').dispatchEvent(new MouseEvent('click',{bubbles:true}))});
